@@ -36,7 +36,8 @@ static char *append_integer(char *out, int32_t value)
 
 static void print_vector(const char *label, const int32_t values[MVMA_DIM])
 {
-    char line[80];
+    // Allow the longest label, separator and signed int32 text for every entry.
+    char line[sizeof("RAM readback\n") + MVMA_DIM * 12];
     char *out = line;
     while (*label)
         *out++ = *label++;
@@ -52,20 +53,18 @@ static void print_vector(const char *label, const int32_t values[MVMA_DIM])
 
 int main(void)
 {
-    static const int32_t matrix[MVMA_DIM][MVMA_DIM] = {
-        {1, -2, 3, 4}, {-5, 6, 0, 2}, {7, 1, -3, 0}, {0, -4, 2, -6}
-    };
-    static const int32_t vector[MVMA_DIM] = {2, -3, 4, -1};
     int32_t output[MVMA_DIM], readback[MVMA_DIM];
 
+    // Deterministic signed operands. Each running sum has magnitude at most 128 * 65 * 68.
     for (unsigned row = 0; row < MVMA_DIM; ++row)
         for (unsigned col = 0; col < MVMA_DIM; ++col)
-            mvma[MATRIX + row * MVMA_DIM + col] = matrix[row][col];
+            mvma[MATRIX + row * MVMA_DIM + col] =
+                (int32_t)((17 * row + 13 * col + row * col) % 131) - 65;
     for (unsigned i = 0; i < MVMA_DIM; ++i)
-        mvma[VECTOR + i] = vector[i];
+        mvma[VECTOR + i] = (int32_t)((7 * i + 3) % 137) - 68;
     mvma[COMMAND] = 1;
 
-    for (unsigned poll = 0; poll < 256; ++poll)
+    for (unsigned poll = 0; poll <= MVMA_DIM * MVMA_ROW_CYCLES; ++poll)
     {
         int32_t status = mvma[STATUS];
         if (status == DONE)

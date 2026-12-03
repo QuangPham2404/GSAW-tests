@@ -8,6 +8,9 @@
 
 #include "mvma_regs.h"
 
+static_assert((RESULT + MVMA_DIM) * sizeof(int32_t) <= MVMA_WINDOW);
+static_assert(RESULT_RAM + MVMA_DIM * sizeof(int32_t) <= RAM_SIZE);
+
 class Mvma : public vp::Component
 {
 public:
@@ -18,7 +21,6 @@ private:
     static vp::IoReqStatus request(vp::Block *block, vp::IoReq *req);
     static void compute_row(vp::Block *block, vp::ClockEvent *event);
 
-    static constexpr int row_cycles = 16;
     vp::IoSlave input;
     vp::Trace trace;
     vp::ClockEvent compute;
@@ -81,7 +83,7 @@ vp::IoReqStatus Mvma::request(vp::Block *block, vp::IoReq *req)
             self.row = 0;
             self.status = BUSY;
             self.trace.msg("start\n");
-            self.compute.enqueue(row_cycles);
+            self.compute.enqueue(MVMA_ROW_CYCLES);
         }
         else
             return vp::IO_REQ_INVALID;
@@ -136,7 +138,7 @@ void Mvma::compute_row(vp::Block *block, vp::ClockEvent *)
         self.trace.msg("complete\n");
     }
     else
-        self.compute.enqueue(row_cycles);
+        self.compute.enqueue(MVMA_ROW_CYCLES);
 }
 
 extern "C" vp::Component *gv_new(vp::ComponentConf &config)

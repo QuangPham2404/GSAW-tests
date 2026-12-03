@@ -48,5 +48,5 @@ class MvmaSoc(Component):
 
 class Target(GvsocTarget):
     name = "mvma"
-    description = "RV64 with a 4x4 matrix-vector multiplication accelerator"
+    description = "RV64 with a 128x128 matrix-vector multiplication accelerator"
     model = MvmaSoc

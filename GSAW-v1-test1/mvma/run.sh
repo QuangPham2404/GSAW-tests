@@ -3,7 +3,7 @@ set -euo pipefail
 project=$(cd -- "$(dirname -- "$0")" && pwd)
 framework=$(cd -- "${GVSOC_ROOT:-$HOME/UREKA/gvsoc}" && pwd)
 work=$project/build
-evidence=$project/evidence
+evidence=$project/evidence/task2
 mkdir -p "$work/core" "$evidence"
 export PATH="$framework/.venv/bin:$framework/riscv/bin:$work/install/bin:$PATH"
 export PYTHONDONTWRITEBYTECODE=1
@@ -42,12 +42,13 @@ for test in normal fault; do
         --work-dir="$work/$test" --parameter binary="$work/$test.elf" run \
         --trace='/cpu/lsu$' --trace='/mvma/trace$' --trace='/bus/trace$' --trace='/ram/trace$' --trace-level=debug \
         > "$work/$test/console.raw" 2>&1 || status=$?
-    sed -E $'s/\x1b\[[0-9;]*m//g; s/[[:blank:]]+$//' "$work/$test/console.raw" > "$evidence/$test.log"
-    echo "gvrun exit=$status" >> "$evidence/$test.log"
+    sed -E $'s/\x1b\[[0-9;]*m//g; s/[[:blank:]]+$//' "$work/$test/console.raw" > "$work/$test/console.log"
+    echo "gvrun exit=$status" >> "$work/$test/console.log"
     # The fault firmware explicitly requests an unsuccessful semihost exit.
     if [[ $test == normal && $status != 0 || $test == fault && $status != 1 ]]; then
-        tail -n 15 "$evidence/$test.log" >&2
+        tail -n 15 "$work/$test/console.log" >&2
         exit 1
     fi
+    gzip -n -c "$work/$test/console.log" > "$evidence/$test.log.gz"
 done
-python3 "$project/verify.py" | tee "$evidence/verification.log"
+python3 "$project/verify.py" --write-reference | tee "$evidence/verification.log"

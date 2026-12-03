@@ -1,0 +1,5 @@
+Independent reference verified for 128 rows, result[2]=523
+normal: 16384 matrix writes, 128 vector writes, 256 BUSY polls, 16384 MAC steps, 128 completed rows, 128 result reads, 128 RAM writes and 128 RAM reads verified
+normal: cycle 265110 to 267158, latency 2048 cycles, exit 0, SUCCESS: RAM readback matches MVMA output
+fault: 16384 matrix writes, 128 vector writes, 256 BUSY polls, 16384 MAC steps, 128 completed rows, 128 result reads, 129 RAM writes and 128 RAM reads verified
+fault: cycle 265110 to 267158, latency 2048 cycles, exit 1, FAIL: RAM readback mismatch
