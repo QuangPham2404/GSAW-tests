@@ -103,24 +103,61 @@ Report verification evidence for each applicable acceptance criterion. Do not tr
 
 ### Outcome
 
-Status: [COMPLETE | PARTIAL | BLOCKED | FAILED]
+Status: COMPLETE
 
 ### Work and findings
 
-[Work performed, significant implementation choices, supporting experiments, and findings. Preserve the agreed specification and record authorized changes explicitly.]
+The GVSoC target connects a stock RV64IM CPU, a router, 1 MiB of RAM, and the custom MVMA on a shared 100 MHz clock. An ELF loader initializes RAM and boots the CPU. The bare-metal program transfers 16 matrix elements followed by four vector elements, issues a start command, polls for completion, and reads the four result words. It prints the output, stores and reloads it through the router, then compares the vectors element by element.
+
+| Region or register | Byte address | Access |
+| --- | --- | --- |
+| RAM | `0x00000000–0x000fffff` | Code, stack and data |
+| Result storage in RAM | `0x00080000–0x0008000f` | Four aligned 32-bit stores and loads |
+| Matrix | `0x20000000–0x2000003f` | Sixteen aligned 32-bit writes in row-major order |
+| Vector | `0x20000040–0x2000004f` | Four aligned 32-bit writes |
+| Command | `0x20000050` | Write 1 to start |
+| Status | `0x20000054` | Read IDLE (0), BUSY (1), DONE (2) or ERROR (3) |
+| Result | `0x20000058–0x20000067` | Four aligned 32-bit reads after DONE |
+
+The MVMA computes one row per clock event, 16 cycles apart. The four multiply-accumulate steps in a row share a timestamp. It multiplies signed 32-bit operands, checks accumulation in signed 64-bit arithmetic, and checks the final narrowing to a signed 32-bit result. The CPU initializes data, drives the MMIO protocol, and handles printing and memory I/O. No task specification changes were needed.
 
 ### Verification
 
-[Expected versus observed behavior, checks performed, evidence references, and passed/failed/unverified criteria.]
+The independent Python reference used the matrix rows `(1, -2, 3, 4)`, `(-5, 6, 0, 2)`, `(7, 1, -3, 0)`, and `(0, -4, 2, -6)` with `x = (2, -3, 4, -1)`.
+
+| Row | Reference products | Reference result | Observed result | Simulated cycle |
+| --- | --- | ---: | ---: | ---: |
+| 0 | 2, 6, 12, −4 | 16 | 16 | 184 |
+| 1 | −10, −18, 0, −2 | −30 | −30 | 200 |
+| 2 | 14, −3, −12, 0 | −1 | −1 | 216 |
+| 3 | 0, 12, 8, 6 | 26 | 26 | 232 |
+
+| Acceptance criterion | Evidence |
+| --- | --- |
+| Build and run in GVSoC | The simulator, platform, model, and both firmware variants built. The normal simulation exited 0. [Build summary](../mvma/evidence/build-summary.log) · [Normal run](../mvma/evidence/normal.log) |
+| Four components connected | The target wiring and router table show both mapped endpoints. The verifier matched CPU load/store requests to router requests and their MVMA or RAM endpoints in trace order. [Target](../mvma/mvma_soc.py) · [Normal run](../mvma/evidence/normal.log) |
+| Accelerator computes the required dimensions and matches an independent reference | All 20 received inputs, 16 products and running sums, four completed rows, and four read results matched. Start occurred at cycle 168, followed by eight BUSY polls and completion at cycle 232. [Accelerator](../mvma/mvma.cpp) · [Verification log](../mvma/evidence/verification.log) |
+| CPU retrieves and prints the result | Four result reads followed DONE. The CPU printed `MVMA output 16 -30 -1 26` before the first result store. [Normal run](../mvma/evidence/normal.log) |
+| CPU stores and reloads the result and every word matches | The CPU issued four stores followed by four loads at `0x80000`, `0x80004`, `0x80008` and `0x8000c`. Both the router and RAM traced the transactions. The CPU printed `RAM readback 16 -30 -1 26` after the final load. [Normal run](../mvma/evidence/normal.log) |
+| Success message depends on the RAM comparison | The normal run printed the success message. The fault firmware overwrote `0x80008` with zero after the four stores. It printed `RAM readback 16 -30 0 26` and `FAIL: RAM readback mismatch`, omitted the success message, and exited 1. [Firmware](../mvma/main.c) · [Fault run](../mvma/evidence/fault.log) |
+| Traces generated, inspected and verified | Reviewed the start, row computation, completion, result reads, and RAM transactions in the captured logs. The verifier checks request addresses, order and direction, accelerator values, timing, and CPU console output. [Verifier](../mvma/verify.py) · [Verification log](../mvma/evidence/verification.log) |
+| Procedures reproducible | The script builds a task-local target and both ELF variants, selects CPU LSU, router, RAM and MVMA debug traces, checks exit statuses, and runs the verifier. [Runner](../mvma/run.sh) |
 
 ### Artifacts
 
-[Changed files, evidence paths, relevant revisions, configurations, inputs, and reproduction commands. Reference existing records where possible; identify unpublished evidence and publication status.]
+- [Target and build inputs](../mvma/) contain the Python platform, C++ MVMA, register definitions, CPU application, startup assembly, linker script, runner and independent verifier.
+- [Evidence](../mvma/evidence/) contains the build summary, normal and fault console logs with interleaved GVSoC traces, and the verification log. The runner strips terminal color codes. Port pointer values can vary across runs.
+- The full build log, binaries, generated configurations, and raw console captures are generated under the ignored `mvma/build/` directory. The source and evidence under `mvma/evidence/` are included in the task commit.
+
+The runs used GVSoC `d66f7587c4b7709ffcc805c960acc18f994614be`, core `6ea97f10fc7142b1a7891261b8e916e172edf9f9`, and engine `9254729cda81dc7eae88d9e4057c319bd53feb4d`. The script builds from a local archive of the checked-out core commit to isolate the stock ISS from pre-existing edits in the supplied checkout. The supplied engine checkout had edits in unrelated tutorials. The task did not modify either submodule. The build used RISC-V GCC 14.2.0, host GCC 13.3.0, CMake 3.28.3, and Python 3.12.
+
+From the project root, with the GVSoC checkout and its submodules initialized, use a little-endian host with the GVSoC build prerequisites and Python dependencies installed. The script adds the checkout's `.venv/bin` and `riscv/bin` to PATH and also accepts dependencies from the calling environment.
+
+```bash
+GVSOC_ROOT="$HOME/UREKA/gvsoc" bash mvma/run.sh
+python3 mvma/verify.py  # Recheck the saved traces without rebuilding
+```
 
 ### Issues and follow-up
 
-[Failures, limitations, pending work, context gaps or stale navigation, and decisions requiring review. Include sufficient state to resume when needed. The Strategy Layer maintains persistent context.]
-
-### Harness feedback (optional)
-
-[Problem, supporting evidence, proposed improvement, and expected benefit. Omit if none. Proposals are not active instructions; Engineer approval is required before changing the harness.]
+The row schedule is a functional timing model. Its 64-cycle latency represents the configured event schedule. The two runs exercise the same signed operand fixture and validate both sides of the RAM comparison. The MMIO rejection and arithmetic overflow paths were outside the exercised scenarios.

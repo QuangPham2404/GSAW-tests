@@ -1,0 +1,9 @@
+d66f7587c4b7709ffcc805c960acc18f994614be Upated
+6ea97f10fc7142b1a7891261b8e916e172edf9f9 iss_v2 regfile: add sb_reg_is_invalid() scoreboard query
+9254729cda81dc7eae88d9e4057c319bd53feb4d load runtime config values from a per-run key/value file
+riscv64-unknown-elf-gcc () 14.2.0
+[  1%] Built target platform_tree_mvma_soc
+[ 65%] Built target gen_mvma_cpp_26345377_debug
+[ 69%] Built target gvsoc_launcher_debug
+Built normal firmware
+Built fault firmware
